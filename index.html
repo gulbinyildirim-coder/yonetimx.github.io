@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pastel Tetris</title>
+<meta name="claude:search" content="Pastel renkli, klasik kurallara sahip tek oyunculu bir Tetris oyunu. Klavye ile parçalar yönlendirilir, satırlar doldurulup temizlenir, puan ve seviye artar. Yumuşak pastel tonlarda, yuvarlak hatlı, sakin görünümlü bir blok düşürme (block-stacking) bulmaca oyunu; Tetris, Breakout tarzı retro bulmaca oyunlarına benzer.">
+<style>
+  :root{
+    --bg: #f7f3fb;
+    --panel: #ffffff;
+    --border: #e4d9f0;
+    --text: #5b5570;
+    --muted: #9a93ad;
+    --accent: #c9a9e9;
+    --board-bg: #efe7f7;
+    --cell-border: #ffffff;
+    --shadow: 0 8px 24px rgba(150, 120, 180, 0.15);
+  }
+  *{box-sizing: border-box;}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(135deg, #fdf6fb 0%, #f0eafb 50%, #e9f3fb 100%);
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    color: var(--text);
+    padding: 24px;
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+  .wrap{
+    display:flex;
+    gap: 28px;
+    align-items:flex-start;
+  }
+  h1{
+    font-size: 1.4rem;
+    margin: 0 0 14px 0;
+    color:#8a7aa8;
+    text-align:center;
+    letter-spacing: 1px;
+  }
+  .board-panel{
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 18px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+  }
+  canvas#board{
+    background: var(--board-bg);
+    border-radius: 12px;
+    display:block;
+  }
+  .side{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    width: 180px;
+  }
+  .card{
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+  }
+  .card h2{
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin: 0 0 8px 0;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .stat{
+    font-size: 1.4rem;
+    font-weight: 700;
+    color:#8a7aa8;
+  }
+  canvas#next{
+    background: var(--board-bg);
+    border-radius: 10px;
+    display:block;
+    margin: 0 auto;
+  }
+  .btn{
+    width:100%;
+    padding: 10px 0;
+    border-radius: 12px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor:pointer;
+    box-shadow: 0 4px 10px rgba(201,169,233,0.5);
+    transition: transform .1s ease, box-shadow .1s ease;
+  }
+  .btn:hover{ transform: translateY(-1px); box-shadow: 0 6px 14px rgba(201,169,233,0.6); }
+  .btn:active{ transform: translateY(0); }
+  .btn.secondary{
+    background: #bcd8ec;
+    box-shadow: 0 4px 10px rgba(188,216,236,0.5);
+  }
+  .keys{
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .keys b{ color: var(--text); }
+  .overlay{
+    position:absolute;
+    inset:0;
+    background: rgba(247,243,251,0.9);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap: 10px;
+    border-radius: 12px;
+    text-align:center;
+  }
+  .overlay.show{ display:flex; }
+  .overlay h3{ margin:0; color:#8a7aa8; font-size:1.2rem; }
+  .board-holder{ position:relative; }
+</style>
+
+<div class="wrap">
+  <div class="board-panel">
+    <h1>✿ PASTEL TETRIS ✿</h1>
+    <div class="board-holder">
+      <canvas id="board" width="240" height="480"></canvas>
+      <div class="overlay" id="overlay">
+        <h3 id="overlayTitle">Duraklatıldı</h3>
+        <button class="btn" id="overlayBtn">Devam Et</button>
+      </div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <h2>Sıradaki</h2>
+      <canvas id="next" width="96" height="96"></canvas>
+    </div>
+    <div class="card">
+      <h2>Skor</h2>
+      <div class="stat" id="score">0</div>
+    </div>
+    <div class="card">
+      <h2>Seviye</h2>
+      <div class="stat" id="level">1</div>
+    </div>
+    <div class="card">
+      <h2>Satır</h2>
+      <div class="stat" id="lines">0</div>
+    </div>
+    <button class="btn" id="pauseBtn">Duraklat</button>
+    <button class="btn secondary" id="restartBtn">Yeniden Başlat</button>
+    <div class="card keys">
+      <b>← →</b> hareket<br>
+      <b>↑</b> döndür<br>
+      <b>↓</b> hızlı iniş<br>
+      <b>Boşluk</b> sert düşüş<br>
+      <b>P</b> duraklat
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const COLS = 10, ROWS = 20, CELL = 24;
+  const boardCanvas = document.getElementById('board');
+  const ctx = boardCanvas.getContext('2d');
+  const nextCanvas = document.getElementById('next');
+  const nctx = nextCanvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const levelEl = document.getElementById('level');
+  const linesEl = document.getElementById('lines');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayBtn = document.getElementById('overlayBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const restartBtn = document.getElementById('restartBtn');
+
+  // Pastel palette per piece type
+  const COLORS = {
+    I: '#a8d8ea',
+    O: '#fde2a8',
+    T: '#d7b8e8',
+    S: '#b8e8c8',
+    Z: '#f4b8c4',
+    J: '#b8c8ea',
+    L: '#f6cfa0'
+  };
+
+  const SHAPES = {
+    I: [[0,1],[1,1],[2,1],[3,1]],
+    O: [[1,0],[2,0],[1,1],[2,1]],
+    T: [[1,0],[0,1],[1,1],[2,1]],
+    S: [[1,0],[2,0],[0,1],[1,1]],
+    Z: [[0,0],[1,0],[1,1],[2,1]],
+    J: [[0,0],[0,1],[1,1],[2,1]],
+    L: [[2,0],[0,1],[1,1],[2,1]]
+  };
+
+  const TYPES = Object.keys(SHAPES);
+
+  function rotateCells(cells){
+    // rotate around a pivot approx (1.5,1.5) in a 4x4 box: (x,y) -> (y, 3-x)
+    return cells.map(([x,y]) => [y, 3 - x]);
+  }
+
+  function newPiece(type){
+    return {
+      type,
+      cells: SHAPES[type].map(c => c.slice()),
+      x: 3,
+      y: -1,
+      color: COLORS[type]
+    };
+  }
+
+  function randomType(){
+    return TYPES[Math.floor(Math.random() * TYPES.length)];
+  }
+
+  let grid, current, nextType, score, level, lines, dropInterval, dropTimer, gameOver, paused, animId, lastTime;
+
+  function init(){
+    grid = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+    score = 0; level = 1; lines = 0;
+    dropInterval = 800;
+    gameOver = false; paused = false;
+    nextType = randomType();
+    spawn();
+    updateStats();
+    hideOverlay();
+    lastTime = performance.now();
+    dropTimer = 0;
+    if(animId) cancelAnimationFrame(animId);
+    animId = requestAnimationFrame(loop);
+  }
+
+  function spawn(){
+    const type = nextType;
+    nextType = randomType();
+    current = newPiece(type);
+    // center-ish start already handled by x=3
+    if(collides(current.cells, current.x, current.y)){
+      gameOver = true;
+      showOverlay('Oyun Bitti', 'Tekrar Oyna');
+    }
+    drawNext();
+  }
+
+  function collides(cells, px, py){
+    for(const [cx, cy] of cells){
+      const x = px + cx;
+      const y = py + cy;
+      if(x < 0 || x >= COLS || y >= ROWS) return true;
+      if(y >= 0 && grid[y][x]) return true;
+    }
+    return false;
+  }
+
+  function merge(){
+    for(const [cx, cy] of current.cells){
+      const x = current.x + cx;
+      const y = current.y + cy;
+      if(y >= 0) grid[y][x] = current.color;
+    }
+  }
+
+  function clearLines(){
+    let cleared = 0;
+    for(let y = ROWS - 1; y >= 0; y--){
+      if(grid[y].every(cell => cell)){
+        grid.splice(y, 1);
+        grid.unshift(Array(COLS).fill(null));
+        cleared++;
+        y++; // re-check same index after shift
+      }
+    }
+    if(cleared > 0){
+      const points = [0, 100, 300, 500, 800][cleared] * level;
+      score += points;
+      lines += cleared;
+      level = Math.floor(lines / 10) + 1;
+      dropInterval = Math.max(120, 800 - (level - 1) * 70);
+      updateStats();
+    }
+  }
+
+  function updateStats(){
+    scoreEl.textContent = score;
+    levelEl.textContent = level;
+    linesEl.textContent = lines;
+  }
+
+  function tryMove(dx, dy){
+    if(gameOver || paused) return false;
+    const nx = current.x + dx;
+    const ny = current.y + dy;
+    if(!collides(current.cells, nx, ny)){
+      current.x = nx;
+      current.y = ny;
+      return true;
+    }
+    return false;
+  }
+
+  function tryRotate(){
+    if(gameOver || paused) return;
+    if(current.type === 'O') return;
+    const rotated = rotateCells(current.cells);
+    const kicks = [0, -1, 1, -2, 2];
+    for(const k of kicks){
+      if(!collides(rotated, current.x + k, current.y)){
+        current.cells = rotated;
+        current.x += k;
+        return;
+      }
+    }
+  }
+
+  function hardDrop(){
+    if(gameOver || paused) return;
+    while(tryMove(0, 1)){}
+    lockPiece();
+  }
+
+  function lockPiece(){
+    merge();
+    clearLines();
+    spawn();
+    dropTimer = 0;
+  }
+
+  function step(){
+    if(!tryMove(0, 1)){
+      lockPiece();
+    }
+  }
+
+  function loop(time){
+    if(!gameOver){
+      const dt = time - lastTime;
+      lastTime = time;
+      if(!paused){
+        dropTimer += dt;
+        if(dropTimer > dropInterval){
+          dropTimer = 0;
+          step();
+        }
+      }
+      draw();
+    }
+    animId = requestAnimationFrame(loop);
+  }
+
+  function drawCell(c, x, y, color){
+    const px = x * CELL, py = y * CELL;
+    c.fillStyle = color;
+    const r = 5;
+    c.beginPath();
+    c.moveTo(px + r, py);
+    c.arcTo(px + CELL, py, px + CELL, py + CELL, r);
+    c.arcTo(px + CELL, py + CELL, px, py + CELL, r);
+    c.arcTo(px, py + CELL, px, py, r);
+    c.arcTo(px, py, px + CELL, py, r);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.7)';
+    c.lineWidth = 2;
+    c.stroke();
+  }
+
+  function draw(){
+    ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+    // grid background lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1;
+    for(let x = 0; x <= COLS; x++){
+      ctx.beginPath();
+      ctx.moveTo(x * CELL, 0);
+      ctx.lineTo(x * CELL, ROWS * CELL);
+      ctx.stroke();
+    }
+    for(let y = 0; y <= ROWS; y++){
+      ctx.beginPath();
+      ctx.moveTo(0, y * CELL);
+      ctx.lineTo(COLS * CELL, y * CELL);
+      ctx.stroke();
+    }
+    // settled blocks
+    for(let y = 0; y < ROWS; y++){
+      for(let x = 0; x < COLS; x++){
+        if(grid[y][x]) drawCell(ctx, x, y, grid[y][x]);
+      }
+    }
+    // ghost piece
+    if(current && !gameOver){
+      let gy = current.y;
+      while(!collides(current.cells, current.x, gy + 1)) gy++;
+      ctx.globalAlpha = 0.25;
+      for(const [cx, cy] of current.cells){
+        const y = gy + cy;
+        if(y >= 0) drawCell(ctx, current.x + cx, y, current.color);
+      }
+      ctx.globalAlpha = 1;
+      // active piece
+      for(const [cx, cy] of current.cells){
+        const y = current.y + cy;
+        if(y >= 0) drawCell(ctx, current.x + cx, y, current.color);
+      }
+    }
+  }
+
+  function drawNext(){
+    nctx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+    const cells = SHAPES[nextType];
+    const color = COLORS[nextType];
+    const size = 20;
+    const minX = Math.min(...cells.map(c => c[0]));
+    const maxX = Math.max(...cells.map(c => c[0]));
+    const minY = Math.min(...cells.map(c => c[1]));
+    const maxY = Math.max(...cells.map(c => c[1]));
+    const w = (maxX - minX + 1) * size;
+    const h = (maxY - minY + 1) * size;
+    const offX = (nextCanvas.width - w) / 2 - minX * size;
+    const offY = (nextCanvas.height - h) / 2 - minY * size;
+    for(const [cx, cy] of cells){
+      const px = offX + cx * size, py = offY + cy * size;
+      nctx.fillStyle = color;
+      const r = 4;
+      nctx.beginPath();
+      nctx.moveTo(px + r, py);
+      nctx.arcTo(px + size, py, px + size, py + size, r);
+      nctx.arcTo(px + size, py + size, px, py + size, r);
+      nctx.arcTo(px, py + size, px, py, r);
+      nctx.arcTo(px, py, px + size, py, r);
+      nctx.closePath();
+      nctx.fill();
+      nctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      nctx.lineWidth = 2;
+      nctx.stroke();
+    }
+  }
+
+  function showOverlay(title, btnLabel){
+    overlayTitle.textContent = title;
+    overlayBtn.textContent = btnLabel;
+    overlay.classList.add('show');
+  }
+  function hideOverlay(){
+    overlay.classList.remove('show');
+  }
+
+  function togglePause(){
+    if(gameOver) return;
+    paused = !paused;
+    if(paused){
+      showOverlay('Duraklatıldı', 'Devam Et');
+      pauseBtn.textContent = 'Devam Et';
+    } else {
+      hideOverlay();
+      pauseBtn.textContent = 'Duraklat';
+      lastTime = performance.now();
+    }
+  }
+
+  overlayBtn.addEventListener('click', () => {
+    if(gameOver){ init(); }
+    else { togglePause(); }
+  });
+  pauseBtn.addEventListener('click', togglePause);
+  restartBtn.addEventListener('click', init);
+
+  document.addEventListener('keydown', (e) => {
+    switch(e.key){
+      case 'ArrowLeft': tryMove(-1, 0); e.preventDefault(); break;
+      case 'ArrowRight': tryMove(1, 0); e.preventDefault(); break;
+      case 'ArrowDown': step(); e.preventDefault(); break;
+      case 'ArrowUp': tryRotate(); e.preventDefault(); break;
+      case ' ': hardDrop(); e.preventDefault(); break;
+      case 'p': case 'P': togglePause(); e.preventDefault(); break;
+    }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
